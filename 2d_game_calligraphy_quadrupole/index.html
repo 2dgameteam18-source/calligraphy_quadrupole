@@ -3,13 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Calligraphy Quadrupole</title>
+  <title>Calligraphy Quadrupole — Ancient Studio</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main id="game-container">
-    <canvas id="game-canvas" width="960" height="600"></canvas>
-  </main>
+  <div class="studio-backdrop">
+    <header class="studio-header">
+      <div class="seal-mark" aria-hidden="true">印</div>
+      <h1>Calligraphy Quadrupole</h1>
+      <span class="studio-subtitle">Ancient Ink &amp; Parchment Studio</span>
+    </header>
+
+    <main id="game-container">
+      <div class="scroll-rod scroll-rod-top" aria-hidden="true"></div>
+      <canvas id="game-canvas" width="960" height="600"></canvas>
+      <div class="scroll-rod scroll-rod-bottom" aria-hidden="true"></div>
+    </main>
+  </div>
+
   <script src="script.js"></script>
 </body>
 </html>
