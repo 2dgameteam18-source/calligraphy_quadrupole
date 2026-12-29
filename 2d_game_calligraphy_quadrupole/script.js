@@ -89,6 +89,41 @@ const LEVEL_CONFIGS = {
       { x: 700, y: 275, radius: 22 }
     ],
     collector: { x: 850, y: 320, width: 46, height: 54 }
+  },
+  3: {
+    pathwayWidth: 50,
+    points: [
+      { x: 85, y: 300 },
+      { x: 165, y: 120 },
+      { x: 295, y: 470 },
+      { x: 420, y: 135 },
+      { x: 525, y: 465 },
+      { x: 645, y: 145 },
+      { x: 760, y: 440 },
+      { x: 865, y: 260 }
+    ],
+    branches: [
+      [
+        { x: 295, y: 470 },
+        { x: 375, y: 340 },
+        { x: 420, y: 135 }
+      ],
+      [
+        { x: 525, y: 465 },
+        { x: 620, y: 345 },
+        { x: 760, y: 440 }
+      ]
+    ],
+    quadrupole: { cx: 490, cy: 300, offset: 102 },
+    frictionZone: { x: 345, y: 285, width: 105, height: 85 },
+    zeroFrictionZone: { x: 575, y: 175, width: 105, height: 80 },
+    inkSpills: [
+      { x: 215, y: 285, radius: 21 },
+      { x: 470, y: 300, radius: 22 },
+      { x: 605, y: 315, radius: 21 },
+      { x: 715, y: 310, radius: 20 }
+    ],
+    collector: { x: 865, y: 260, width: 46, height: 54 }
   }
 };
 
@@ -188,6 +223,7 @@ function loadLevel(levelNum) {
   const cfg = LEVEL_CONFIGS[levelNum] || LEVEL_CONFIGS[1];
   pathway.width = cfg.pathwayWidth;
   pathway.points = cfg.points.map((p) => ({ ...p }));
+  pathway.branches = (cfg.branches || []).map((b) => b.map((p) => ({ ...p })));
 
   quadrupole.cx = cfg.quadrupole.cx;
   quadrupole.cy = cfg.quadrupole.cy;
@@ -610,8 +646,7 @@ function gameLoop() {
 
 // --- Phase 5: Game Object Renderers ---
 
-function tracePathwayCurve(targetCtx) {
-  const pts = pathway.points;
+function tracePathwayCurve(targetCtx, pts = pathway.points) {
   targetCtx.beginPath();
   targetCtx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length - 1; i++) {
@@ -628,24 +663,32 @@ function drawPathway() {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  const allPaths = [pathway.points, ...(pathway.branches || [])];
+
   // Outer sumi-ink tube border
-  tracePathwayCurve(ctx);
-  ctx.strokeStyle = 'rgba(42, 32, 24, 0.72)';
-  ctx.lineWidth = pathway.width + 8;
-  ctx.stroke();
+  for (const pts of allPaths) {
+    tracePathwayCurve(ctx, pts);
+    ctx.strokeStyle = 'rgba(42, 32, 24, 0.72)';
+    ctx.lineWidth = pathway.width + 8;
+    ctx.stroke();
+  }
 
   // Inner parchment channel
-  tracePathwayCurve(ctx);
-  ctx.strokeStyle = '#f8eed9';
-  ctx.lineWidth = pathway.width;
-  ctx.stroke();
+  for (const pts of allPaths) {
+    tracePathwayCurve(ctx, pts);
+    ctx.strokeStyle = '#f8eed9';
+    ctx.lineWidth = pathway.width;
+    ctx.stroke();
+  }
 
   // Subtle center guide line
-  tracePathwayCurve(ctx);
-  ctx.setLineDash([8, 10]);
-  ctx.strokeStyle = 'rgba(138, 109, 70, 0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  for (const pts of allPaths) {
+    tracePathwayCurve(ctx, pts);
+    ctx.setLineDash([8, 10]);
+    ctx.strokeStyle = 'rgba(138, 109, 70, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -826,9 +869,7 @@ function drawIonParticle() {
 
 // --- Phase 6: Ion Movement, Tube Boundary & Collisions ---
 
-function buildPathwaySamples() {
-  pathwaySamples.length = 0;
-  const pts = pathway.points;
+function sampleCurvePoints(pts, targetArray) {
   let prevX = pts[0].x;
   let prevY = pts[0].y;
   const stepsPerSeg = 28;
@@ -841,7 +882,7 @@ function buildPathwaySamples() {
       const inv = 1 - t;
       const x = inv * inv * prevX + 2 * inv * t * pts[i].x + t * t * midX;
       const y = inv * inv * prevY + 2 * inv * t * pts[i].y + t * t * midY;
-      pathwaySamples.push({ x, y });
+      targetArray.push({ x, y });
     }
     prevX = midX;
     prevY = midY;
@@ -850,10 +891,18 @@ function buildPathwaySamples() {
   const last = pts[pts.length - 1];
   for (let s = 1; s <= stepsPerSeg; s++) {
     const t = s / stepsPerSeg;
-    pathwaySamples.push({
+    targetArray.push({
       x: prevX + (last.x - prevX) * t,
       y: prevY + (last.y - prevY) * t
     });
+  }
+}
+
+function buildPathwaySamples() {
+  pathwaySamples.length = 0;
+  sampleCurvePoints(pathway.points, pathwaySamples);
+  for (const branchPts of pathway.branches || []) {
+    sampleCurvePoints(branchPts, pathwaySamples);
   }
 }
 
