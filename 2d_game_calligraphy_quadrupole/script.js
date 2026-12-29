@@ -6,21 +6,145 @@ parchmentCanvas.width = canvas.width;
 parchmentCanvas.height = canvas.height;
 const pCtx = parchmentCanvas.getContext('2d');
 
+// UI Elements
+const mainMenu = document.getElementById('main-menu');
+const howToPlayPanel = document.getElementById('how-to-play-panel');
+const levelSelectPanel = document.getElementById('level-select-panel');
+const gameHud = document.getElementById('game-hud');
+const hudLevelLabel = document.getElementById('hud-level-label');
+
+const btnPlay = document.getElementById('btn-play');
+const btnHowToPlay = document.getElementById('btn-how-to-play');
+const btnLevelSelect = document.getElementById('btn-level-select');
+const btnSound = document.getElementById('btn-sound');
+const btnHowBack = document.getElementById('btn-how-back');
+const btnLevelStart = document.getElementById('btn-level-start');
+const btnLevelBack = document.getElementById('btn-level-back');
+const btnHudMenu = document.getElementById('btn-hud-menu');
+const levelButtons = document.querySelectorAll('.level-btn');
+
+const LEVELS = {
+  1: 'Level I: Novice Brush',
+  2: 'Level II: Balanced Poles',
+  3: 'Level III: Master Scroll'
+};
+
+let gameState = 'menu'; // 'menu' | 'playing'
+let selectedLevel = 1;
+let soundEnabled = true;
+let audioCtx = null;
+
 const inkTrail = [];
 const inkRipples = [];
 let isPointerDown = false;
 
 function init() {
   buildParchmentBackground();
-  bindEvents();
+  bindCanvasEvents();
+  bindMenuEvents();
   requestAnimationFrame(gameLoop);
+}
+
+function playTone(freq, duration = 0.08, type = 'sine', gainValue = 0.08) {
+  if (!soundEnabled) return;
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    audioCtx = new AudioContextClass();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+  gain.gain.setValueAtTime(gainValue, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+function bindMenuEvents() {
+  btnPlay.addEventListener('click', () => {
+    playTone(520, 0.1, 'triangle');
+    startGame();
+  });
+
+  btnHowToPlay.addEventListener('click', () => {
+    playTone(440, 0.07);
+    mainMenu.classList.add('hidden');
+    howToPlayPanel.classList.remove('hidden');
+  });
+
+  btnHowBack.addEventListener('click', () => {
+    playTone(360, 0.07);
+    howToPlayPanel.classList.add('hidden');
+    mainMenu.classList.remove('hidden');
+  });
+
+  btnLevelSelect.addEventListener('click', () => {
+    playTone(440, 0.07);
+    mainMenu.classList.add('hidden');
+    levelSelectPanel.classList.remove('hidden');
+  });
+
+  btnLevelBack.addEventListener('click', () => {
+    playTone(360, 0.07);
+    levelSelectPanel.classList.add('hidden');
+    mainMenu.classList.remove('hidden');
+  });
+
+  levelButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedLevel = Number(btn.dataset.level);
+      levelButtons.forEach((b) => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      playTone(480 + selectedLevel * 40, 0.07);
+    });
+  });
+
+  btnLevelStart.addEventListener('click', () => {
+    playTone(560, 0.1, 'triangle');
+    levelSelectPanel.classList.add('hidden');
+    startGame();
+  });
+
+  btnSound.addEventListener('click', () => {
+    soundEnabled = !soundEnabled;
+    btnSound.textContent = soundEnabled ? 'Sound: On' : 'Sound: Off';
+    btnSound.setAttribute('aria-pressed', String(soundEnabled));
+    if (soundEnabled) {
+      playTone(587.33, 0.1, 'sine');
+    }
+  });
+
+  btnHudMenu.addEventListener('click', () => {
+    playTone(360, 0.08);
+    gameState = 'menu';
+    gameHud.classList.add('hidden');
+    mainMenu.classList.remove('hidden');
+  });
+}
+
+function startGame() {
+  gameState = 'playing';
+  mainMenu.classList.add('hidden');
+  howToPlayPanel.classList.add('hidden');
+  levelSelectPanel.classList.add('hidden');
+  hudLevelLabel.textContent = LEVELS[selectedLevel] || LEVELS[1];
+  gameHud.classList.remove('hidden');
 }
 
 function buildParchmentBackground() {
   const w = parchmentCanvas.width;
   const h = parchmentCanvas.height;
 
-  // Warm aged parchment base gradient
   const baseGrad = pCtx.createRadialGradient(w * 0.5, h * 0.45, 80, w * 0.5, h * 0.5, w * 0.72);
   baseGrad.addColorStop(0, '#f6ebd4');
   baseGrad.addColorStop(0.65, '#ebd8b3');
@@ -28,7 +152,6 @@ function buildParchmentBackground() {
   pCtx.fillStyle = baseGrad;
   pCtx.fillRect(0, 0, w, h);
 
-  // Subtle paper grain and aged fibers
   for (let i = 0; i < 2600; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;
@@ -37,7 +160,6 @@ function buildParchmentBackground() {
     pCtx.fillRect(x, y, Math.random() * 3 + 1, Math.random() * 2 + 1);
   }
 
-  // Traditional scroll double-border
   pCtx.strokeStyle = 'rgba(110, 75, 38, 0.35)';
   pCtx.lineWidth = 2;
   pCtx.strokeRect(22, 22, w - 44, h - 44);
@@ -45,7 +167,6 @@ function buildParchmentBackground() {
   pCtx.lineWidth = 1;
   pCtx.strokeRect(28, 28, w - 56, h - 56);
 
-  // Faint calligraphy ruling lines
   pCtx.strokeStyle = 'rgba(130, 96, 56, 0.1)';
   pCtx.lineWidth = 1;
   for (let x = 120; x < w - 80; x += 120) {
@@ -55,10 +176,7 @@ function buildParchmentBackground() {
     pCtx.stroke();
   }
 
-  // Decorative ink-brush bamboo/stroke motif in top-left corner
   drawBrushFlourish(pCtx, 48, 52);
-
-  // Traditional vermilion seal stamp in bottom-right corner
   drawSealStamp(pCtx, w - 76, h - 76, '墨');
 }
 
@@ -104,12 +222,15 @@ function drawSealStamp(targetCtx, x, y, char) {
   targetCtx.restore();
 }
 
-function bindEvents() {
+function bindCanvasEvents() {
   canvas.addEventListener('pointerdown', (e) => {
     isPointerDown = true;
     const pos = getCanvasPos(e);
     inkRipples.push({ x: pos.x, y: pos.y, radius: 4, alpha: 0.45 });
     addInkPoint(pos.x, pos.y, 6);
+    if (gameState === 'playing') {
+      playTone(300, 0.05, 'sine', 0.04);
+    }
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -158,7 +279,6 @@ function update() {
 function render() {
   ctx.drawImage(parchmentCanvas, 0, 0);
 
-  // Interactive ink-wash ripples
   for (const ripple of inkRipples) {
     ctx.beginPath();
     ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
@@ -167,7 +287,6 @@ function render() {
     ctx.stroke();
   }
 
-  // Interactive ink-brush cursor trail
   for (const pt of inkTrail) {
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
