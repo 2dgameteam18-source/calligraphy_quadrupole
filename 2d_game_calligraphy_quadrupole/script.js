@@ -525,6 +525,7 @@ function buildParchmentBackground() {
   }
 
   drawBrushFlourish(pCtx, 48, 52);
+  drawBrushFlourish(pCtx, 52, h - 122);
   drawSealStamp(pCtx, w - 76, h - 76, '墨');
 }
 
@@ -656,6 +657,7 @@ function render() {
   ctx.drawImage(parchmentCanvas, 0, 0);
 
   if (gameState !== 'menu') {
+    drawLevelVisuals();
     drawPathway();
     drawFrictionZones();
     drawZeroFrictionZones();
@@ -694,7 +696,18 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
-// --- Phase 5: Game Object Renderers ---
+// --- Phase 5 & 18: Game Object Renderers ---
+
+function drawLevelVisuals() {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 54px Georgia, serif';
+  ctx.fillStyle = 'rgba(138, 109, 70, 0.08)';
+  const watermark = selectedLevel === 1 ? '初' : selectedLevel === 2 ? '平衡' : '極';
+  ctx.fillText(watermark, canvas.width / 2, canvas.height / 2);
+  ctx.restore();
+}
 
 function tracePathwayCurve(targetCtx, pts = pathway.points) {
   targetCtx.beginPath();
@@ -823,13 +836,14 @@ function drawQuadrupoles() {
     const { cx, cy, offset, poleRadius, poles, config } = q;
     ctx.save();
 
-    // Subtle rotating quadrupole field ring
-    ctx.strokeStyle = config === 0 ? 'rgba(181, 56, 42, 0.28)' : 'rgba(45, 59, 78, 0.28)';
+    // Subtle rotating quadrupole field ring + inner pulse
+    const pulse = 1 + Math.sin(animTime * 2.2) * 0.05;
+    ctx.strokeStyle = config === 0 ? 'rgba(181, 56, 42, 0.32)' : 'rgba(45, 59, 78, 0.32)';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -animTime * 8;
     ctx.beginPath();
-    ctx.arc(cx, cy, offset, 0, Math.PI * 2);
+    ctx.arc(cx, cy, offset * pulse, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -837,6 +851,15 @@ function drawQuadrupoles() {
       const px = cx + pole.dx;
       const py = cy + pole.dy;
       const isPositive = pole.polarity > 0;
+
+      // Pole glow aura
+      const glow = ctx.createRadialGradient(px, py, 2, px, py, poleRadius * 1.65 * pulse);
+      glow.addColorStop(0, isPositive ? 'rgba(181, 56, 42, 0.45)' : 'rgba(58, 107, 140, 0.45)');
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(px, py, poleRadius * 1.65 * pulse, 0, Math.PI * 2);
+      ctx.fill();
 
       ctx.beginPath();
       ctx.arc(px, py, poleRadius, 0, Math.PI * 2);
