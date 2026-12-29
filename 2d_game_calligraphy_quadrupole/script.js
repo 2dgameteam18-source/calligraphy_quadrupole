@@ -65,7 +65,8 @@ const LEVEL_CONFIGS = {
     highFrictionZones: [{ x: 560, y: 230, width: 110, height: 90 }],
     zeroFrictionZones: [{ x: 250, y: 150, width: 115, height: 85 }],
     inkSpills: [
-      { x: 310, y: 255, radius: 26 },
+      { x: 310, y: 255, radius: 24 },
+      { x: 485, y: 345, radius: 22 },
       { x: 675, y: 315, radius: 22 }
     ],
     collector: { x: 830, y: 300, width: 46, height: 54 }
@@ -207,6 +208,7 @@ const collector = {
 
 const inkTrail = [];
 const inkRipples = [];
+const inkSplatters = [];
 let isPointerDown = false;
 
 function init() {
@@ -626,6 +628,18 @@ function update() {
       inkRipples.splice(i, 1);
     }
   }
+
+  for (let i = inkSplatters.length - 1; i >= 0; i--) {
+    const s = inkSplatters[i];
+    s.x += s.vx;
+    s.y += s.vy;
+    s.vx *= 0.92;
+    s.vy *= 0.92;
+    s.alpha -= 0.025;
+    if (s.alpha <= 0.02) {
+      inkSplatters.splice(i, 1);
+    }
+  }
 }
 
 function render() {
@@ -653,6 +667,13 @@ function render() {
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(30, 25, 21, ${pt.alpha})`;
+    ctx.fill();
+  }
+
+  for (const s of inkSplatters) {
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(26, 21, 18, ${s.alpha})`;
     ctx.fill();
   }
 }
@@ -1074,17 +1095,37 @@ function enforceTubeBoundary() {
 }
 
 function checkCollisions() {
-  // Ink spill obstacles -> Failure condition
+  // Ink spill obstacles -> Accurate collision + splatter failure animation
   for (const spill of inkSpills) {
-    const dist = Math.hypot(ionParticle.x - spill.x, ionParticle.y - spill.y);
-    if (dist < ionParticle.radius + spill.radius * 0.78) {
+    const dx = ionParticle.x - spill.x;
+    const dy = ionParticle.y - spill.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < ionParticle.radius + spill.radius * 0.85) {
       playTone(150, 0.2, 'sawtooth', 0.09);
-      inkRipples.push({ x: ionParticle.x, y: ionParticle.y, radius: 6, alpha: 0.75 });
+      inkRipples.push({ x: ionParticle.x, y: ionParticle.y, radius: 6, alpha: 0.8 });
+      inkRipples.push({ x: ionParticle.x, y: ionParticle.y, radius: 14, alpha: 0.55 });
+      for (let i = 0; i < 14; i++) {
+        const angle = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
+        const spd = 1.5 + Math.random() * 3.2;
+        inkSplatters.push({
+          x: ionParticle.x,
+          y: ionParticle.y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          size: 2.5 + Math.random() * 3.5,
+          alpha: 0.9
+        });
+      }
       ionParticle.vx = 0;
       ionParticle.vy = 0;
-      gameState = 'failed';
+      gameState = 'failing';
       updateHud('Ink Spilled!');
-      failOverlay.classList.remove('hidden');
+      setTimeout(() => {
+        if (gameState === 'failing') {
+          gameState = 'failed';
+          failOverlay.classList.remove('hidden');
+        }
+      }, 420);
       return;
     }
   }
