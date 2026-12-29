@@ -394,3 +394,17 @@ body {
   border-radius: 3px;
   pointer-events: auto;
 }
+
+.tutorial-banner {
+  align-self: center;
+  max-width: 620px;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  text-align: center;
+  color: #2f2012;
+  background: rgba(250, 240, 218, 0.94);
+  border: 1.5px solid var(--gold-ochre);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  transition: opacity 0.35s ease;
+}

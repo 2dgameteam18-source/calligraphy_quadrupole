@@ -20,7 +20,9 @@ const hudLevelLabel = document.getElementById('hud-level-label');
 const hudProgressFill = document.getElementById('hud-progress-fill');
 const hudProgressText = document.getElementById('hud-progress-text');
 const hudAttempts = document.getElementById('hud-attempts');
+const hudScore = document.getElementById('hud-score');
 const hudField = document.getElementById('hud-field');
+const tutorialBanner = document.getElementById('tutorial-banner');
 
 const btnPlay = document.getElementById('btn-play');
 const btnHowToPlay = document.getElementById('btn-how-to-play');
@@ -55,6 +57,7 @@ let soundEnabled = true;
 let audioCtx = null;
 
 let attempts = 1;
+let score = 0;
 let progress = 0;
 let animTime = 0;
 
@@ -259,6 +262,7 @@ function bindKeyboardShortcuts() {
 
 function startGame() {
   gameState = 'playing';
+  score = 0;
   progress = 0;
   ionParticle.x = pathway.points[0].x;
   ionParticle.y = pathway.points[0].y;
@@ -272,6 +276,7 @@ function startGame() {
   pauseOverlay.classList.add('hidden');
   winOverlay.classList.add('hidden');
   failOverlay.classList.add('hidden');
+  tutorialBanner.classList.remove('hidden');
   gameHud.classList.remove('hidden');
   updateHud();
 }
@@ -335,6 +340,10 @@ function updateHud(fieldLabel = null) {
   hudProgressFill.style.width = `${clamped}%`;
   hudProgressText.textContent = `${clamped}%`;
   hudAttempts.textContent = `Attempts: ${attempts}`;
+  hudScore.textContent = `Score: ${score}`;
+  if (progress > 15) {
+    tutorialBanner.classList.add('hidden');
+  }
   if (fieldLabel) {
     hudField.textContent = `Field: ${fieldLabel}`;
   } else {
@@ -647,10 +656,11 @@ function drawQuadrupole() {
   const { cx, cy, offset, poleRadius, poles } = quadrupole;
   ctx.save();
 
-  // Subtle quadrupole field ring
-  ctx.strokeStyle = 'rgba(181, 56, 42, 0.22)';
+  // Subtle rotating quadrupole field ring
+  ctx.strokeStyle = quadrupole.config === 0 ? 'rgba(181, 56, 42, 0.28)' : 'rgba(45, 59, 78, 0.28)';
   ctx.lineWidth = 1.5;
   ctx.setLineDash([6, 6]);
+  ctx.lineDashOffset = -animTime * 8;
   ctx.beginPath();
   ctx.arc(cx, cy, offset, 0, Math.PI * 2);
   ctx.stroke();
@@ -687,6 +697,14 @@ function drawCollector() {
   grad.addColorStop(0, '#f3d27a');
   grad.addColorStop(0.5, '#c89b4b');
   grad.addColorStop(1, '#8a6220');
+
+  // Golden aura shimmer
+  const shimmer = 1 + Math.sin(animTime * 2.5) * 0.08;
+  ctx.strokeStyle = 'rgba(200, 155, 75, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect((-width / 2 - 5) * shimmer, (-height / 2 - 5) * shimmer, (width + 10) * shimmer, (height + 10) * shimmer, 10);
+  ctx.stroke();
 
   // Golden vessel body
   ctx.fillStyle = grad;
@@ -914,11 +932,12 @@ function checkCollisions() {
     Math.abs(ionParticle.y - collector.y) < halfH
   ) {
     progress = 100;
+    score = Math.max(100, 1000 - (attempts - 1) * 150);
     ionParticle.vx = 0;
     ionParticle.vy = 0;
     gameState = 'won';
     updateHud('Collected!');
-    winSummary.textContent = `Completed in ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}`;
+    winSummary.textContent = `Completed in ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'} • Score: ${score}`;
     winOverlay.classList.remove('hidden');
     playTone(587.33, 0.12, 'triangle', 0.09);
     setTimeout(() => playTone(880, 0.22, 'triangle', 0.09), 90);
