@@ -81,8 +81,8 @@ const LEVEL_CONFIGS = {
       { x: 850, y: 320 }
     ],
     quadrupoles: [
-      { cx: 330, cy: 300, offset: 86 },
-      { cx: 660, cy: 300, offset: 86 }
+      { cx: 330, cy: 300, offset: 86, requiredConfig: 0 },
+      { cx: 660, cy: 300, offset: 86, requiredConfig: 1 }
     ],
     frictionZone: { x: 350, y: 200, width: 105, height: 85 },
     zeroFrictionZone: { x: 185, y: 340, width: 105, height: 80 },
@@ -118,9 +118,9 @@ const LEVEL_CONFIGS = {
       ]
     ],
     quadrupoles: [
-      { cx: 260, cy: 290, offset: 82 },
-      { cx: 490, cy: 300, offset: 88 },
-      { cx: 720, cy: 295, offset: 82 }
+      { cx: 260, cy: 290, offset: 82, requiredConfig: 0 },
+      { cx: 490, cy: 300, offset: 88, requiredConfig: 1 },
+      { cx: 720, cy: 295, offset: 82, requiredConfig: 0 }
     ],
     frictionZone: { x: 345, y: 285, width: 105, height: 85 },
     zeroFrictionZone: { x: 575, y: 175, width: 105, height: 80 },
@@ -228,6 +228,7 @@ function loadLevel(levelNum) {
       offset: qCfg.offset,
       poleRadius: 20,
       config: 0,
+      requiredConfig: qCfg.requiredConfig,
       poles: [
         { label: 'N', dx: 0, dy: -qCfg.offset, polarity: 1 },
         { label: 'S', dx: 0, dy: qCfg.offset, polarity: 1 },
@@ -805,6 +806,14 @@ function drawQuadrupoles() {
       ctx.textBaseline = 'middle';
       ctx.fillText(`${pole.label}${isPositive ? '+' : '−'}`, px, py + 1);
     }
+
+    if (q.requiredConfig !== undefined) {
+      const matched = config === q.requiredConfig;
+      ctx.fillStyle = matched ? '#255c4f' : '#9f2d20';
+      ctx.font = 'bold 11px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`REQ: ${q.requiredConfig === 0 ? 'A' : 'B'}`, cx, cy - offset - 28);
+    }
     ctx.restore();
   }
 }
@@ -941,6 +950,7 @@ function updateIonMovement() {
   ionParticle.vy += dirY * ionParticle.accel;
 
   // Apply quadrupole field force from every mechanism within range
+  let fieldMismatch = false;
   for (const q of quadrupoles) {
     const qDx = ionParticle.x - q.cx;
     const qDy = ionParticle.y - q.cy;
@@ -955,6 +965,12 @@ function updateIonMovement() {
         // Config B (N/S -, E/W +): focuses horizontally, pulls vertically
         ionParticle.vx -= qDx * strength;
         ionParticle.vy += qDy * strength;
+      }
+
+      if (q.requiredConfig !== undefined && qDist < 120 && q.config !== q.requiredConfig) {
+        fieldMismatch = true;
+        ionParticle.vx *= 0.86;
+        ionParticle.vy *= 0.86;
       }
     }
   }
@@ -993,11 +1009,13 @@ function updateIonMovement() {
 
   const activeConfig = quadrupoles[0] ? quadrupoles[0].config : 0;
   const configName = activeConfig === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
-  const fieldLabel = inHighFriction
-    ? `${configName} • High Friction`
-    : inZeroFriction
-      ? `${configName} • Zero Friction`
-      : configName;
+  const fieldLabel = fieldMismatch
+    ? 'Mismatch! Switch Field (Space)'
+    : inHighFriction
+      ? `${configName} • High Friction`
+      : inZeroFriction
+        ? `${configName} • Zero Friction`
+        : configName;
   updateHud(fieldLabel);
 }
 
