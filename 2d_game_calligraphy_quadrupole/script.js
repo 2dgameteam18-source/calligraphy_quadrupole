@@ -61,7 +61,7 @@ const LEVEL_CONFIGS = {
       { x: 640, y: 210 },
       { x: 830, y: 300 }
     ],
-    quadrupole: { cx: 470, cy: 300, offset: 92 },
+    quadrupoles: [{ cx: 470, cy: 300, offset: 92 }],
     frictionZone: { x: 560, y: 230, width: 110, height: 90 },
     zeroFrictionZone: { x: 250, y: 150, width: 115, height: 85 },
     inkSpills: [
@@ -80,7 +80,10 @@ const LEVEL_CONFIGS = {
       { x: 745, y: 215 },
       { x: 850, y: 320 }
     ],
-    quadrupole: { cx: 485, cy: 295, offset: 96 },
+    quadrupoles: [
+      { cx: 330, cy: 300, offset: 86 },
+      { cx: 660, cy: 300, offset: 86 }
+    ],
     frictionZone: { x: 350, y: 200, width: 105, height: 85 },
     zeroFrictionZone: { x: 185, y: 340, width: 105, height: 80 },
     inkSpills: [
@@ -114,7 +117,11 @@ const LEVEL_CONFIGS = {
         { x: 760, y: 440 }
       ]
     ],
-    quadrupole: { cx: 490, cy: 300, offset: 102 },
+    quadrupoles: [
+      { cx: 260, cy: 290, offset: 82 },
+      { cx: 490, cy: 300, offset: 88 },
+      { cx: 720, cy: 295, offset: 82 }
+    ],
     frictionZone: { x: 345, y: 285, width: 105, height: 85 },
     zeroFrictionZone: { x: 575, y: 175, width: 105, height: 80 },
     inkSpills: [
@@ -164,19 +171,7 @@ const pathwaySamples = [];
 const keysPressed = new Set();
 let pointerTarget = null;
 
-const quadrupole = {
-  cx: 470,
-  cy: 300,
-  offset: 92,
-  poleRadius: 22,
-  config: 0, // 0 = Config A (N/S +, E/W -), 1 = Config B (N/S -, E/W +)
-  poles: [
-    { label: 'N', dx: 0, dy: -92, polarity: 1 },
-    { label: 'S', dx: 0, dy: 92, polarity: 1 },
-    { label: 'E', dx: 92, dy: 0, polarity: -1 },
-    { label: 'W', dx: -92, dy: 0, polarity: -1 }
-  ]
-};
+const quadrupoles = [];
 
 const frictionZone = {
   x: 560,
@@ -225,16 +220,22 @@ function loadLevel(levelNum) {
   pathway.points = cfg.points.map((p) => ({ ...p }));
   pathway.branches = (cfg.branches || []).map((b) => b.map((p) => ({ ...p })));
 
-  quadrupole.cx = cfg.quadrupole.cx;
-  quadrupole.cy = cfg.quadrupole.cy;
-  quadrupole.offset = cfg.quadrupole.offset;
-  quadrupole.config = 0;
-  quadrupole.poles = [
-    { label: 'N', dx: 0, dy: -cfg.quadrupole.offset, polarity: 1 },
-    { label: 'S', dx: 0, dy: cfg.quadrupole.offset, polarity: 1 },
-    { label: 'E', dx: cfg.quadrupole.offset, dy: 0, polarity: -1 },
-    { label: 'W', dx: -cfg.quadrupole.offset, dy: 0, polarity: -1 }
-  ];
+  quadrupoles.length = 0;
+  for (const qCfg of cfg.quadrupoles) {
+    quadrupoles.push({
+      cx: qCfg.cx,
+      cy: qCfg.cy,
+      offset: qCfg.offset,
+      poleRadius: 20,
+      config: 0,
+      poles: [
+        { label: 'N', dx: 0, dy: -qCfg.offset, polarity: 1 },
+        { label: 'S', dx: 0, dy: qCfg.offset, polarity: 1 },
+        { label: 'E', dx: qCfg.offset, dy: 0, polarity: -1 },
+        { label: 'W', dx: -qCfg.offset, dy: 0, polarity: -1 }
+      ]
+    });
+  }
 
   Object.assign(frictionZone, cfg.frictionZone);
   Object.assign(zeroFrictionZone, cfg.zeroFrictionZone);
@@ -431,13 +432,17 @@ function returnToMenu() {
 }
 
 function toggleQuadrupoleConfig() {
-  quadrupole.config = quadrupole.config === 0 ? 1 : 0;
-  for (const pole of quadrupole.poles) {
-    pole.polarity *= -1;
+  if (quadrupoles.length === 0) return;
+  const nextConfig = quadrupoles[0].config === 0 ? 1 : 0;
+  for (const q of quadrupoles) {
+    q.config = nextConfig;
+    for (const pole of q.poles) {
+      pole.polarity *= -1;
+    }
   }
-  const configName = quadrupole.config === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
+  const configName = nextConfig === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
   hudField.textContent = `Field: ${configName}`;
-  playTone(quadrupole.config === 0 ? 520 : 640, 0.08, 'triangle', 0.07);
+  playTone(nextConfig === 0 ? 520 : 640, 0.08, 'triangle', 0.07);
 }
 
 function updateHud(fieldLabel = null) {
@@ -453,7 +458,8 @@ function updateHud(fieldLabel = null) {
   if (fieldLabel) {
     hudField.textContent = `Field: ${fieldLabel}`;
   } else {
-    const configName = quadrupole.config === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
+    const activeConfig = quadrupoles[0] ? quadrupoles[0].config : 0;
+    const configName = activeConfig === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
     hudField.textContent = `Field: ${configName}`;
   }
 }
@@ -617,7 +623,7 @@ function render() {
     drawFrictionZone();
     drawZeroFrictionZone();
     drawInkSpills();
-    drawQuadrupole();
+    drawQuadrupoles();
     drawCollector();
     drawIonParticle();
   }
@@ -765,40 +771,42 @@ function drawInkSpills() {
   }
 }
 
-function drawQuadrupole() {
-  const { cx, cy, offset, poleRadius, poles } = quadrupole;
-  ctx.save();
+function drawQuadrupoles() {
+  for (const q of quadrupoles) {
+    const { cx, cy, offset, poleRadius, poles, config } = q;
+    ctx.save();
 
-  // Subtle rotating quadrupole field ring
-  ctx.strokeStyle = quadrupole.config === 0 ? 'rgba(181, 56, 42, 0.28)' : 'rgba(45, 59, 78, 0.28)';
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([6, 6]);
-  ctx.lineDashOffset = -animTime * 8;
-  ctx.beginPath();
-  ctx.arc(cx, cy, offset, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  for (const pole of poles) {
-    const px = cx + pole.dx;
-    const py = cy + pole.dy;
-    const isPositive = pole.polarity > 0;
-
+    // Subtle rotating quadrupole field ring
+    ctx.strokeStyle = config === 0 ? 'rgba(181, 56, 42, 0.28)' : 'rgba(45, 59, 78, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -animTime * 8;
     ctx.beginPath();
-    ctx.arc(px, py, poleRadius, 0, Math.PI * 2);
-    ctx.fillStyle = isPositive ? '#b5382a' : '#2d3b4e';
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#c89b4b';
+    ctx.arc(cx, cy, offset, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
-    ctx.fillStyle = '#f9ebd2';
-    ctx.font = 'bold 14px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${pole.label}${isPositive ? '+' : '−'}`, px, py + 1);
+    for (const pole of poles) {
+      const px = cx + pole.dx;
+      const py = cy + pole.dy;
+      const isPositive = pole.polarity > 0;
+
+      ctx.beginPath();
+      ctx.arc(px, py, poleRadius, 0, Math.PI * 2);
+      ctx.fillStyle = isPositive ? '#b5382a' : '#2d3b4e';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#c89b4b';
+      ctx.stroke();
+
+      ctx.fillStyle = '#f9ebd2';
+      ctx.font = 'bold 13px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${pole.label}${isPositive ? '+' : '−'}`, px, py + 1);
+    }
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 function drawCollector() {
@@ -932,20 +940,22 @@ function updateIonMovement() {
   ionParticle.vx += dirX * ionParticle.accel;
   ionParticle.vy += dirY * ionParticle.accel;
 
-  // Apply quadrupole field force when ion is within the quadrupole's influence radius
-  const qDx = ionParticle.x - quadrupole.cx;
-  const qDy = ionParticle.y - quadrupole.cy;
-  const qDist = Math.hypot(qDx, qDy);
-  if (qDist < 220) {
-    const strength = 0.0022 * (1 - qDist / 220);
-    if (quadrupole.config === 0) {
-      // Config A (N/S +, E/W -): focuses vertically, pulls horizontally
-      ionParticle.vy -= qDy * strength;
-      ionParticle.vx += qDx * strength;
-    } else {
-      // Config B (N/S -, E/W +): focuses horizontally, pulls vertically
-      ionParticle.vx -= qDx * strength;
-      ionParticle.vy += qDy * strength;
+  // Apply quadrupole field force from every mechanism within range
+  for (const q of quadrupoles) {
+    const qDx = ionParticle.x - q.cx;
+    const qDy = ionParticle.y - q.cy;
+    const qDist = Math.hypot(qDx, qDy);
+    if (qDist < 220) {
+      const strength = 0.0022 * (1 - qDist / 220);
+      if (q.config === 0) {
+        // Config A (N/S +, E/W -): focuses vertically, pulls horizontally
+        ionParticle.vy -= qDy * strength;
+        ionParticle.vx += qDx * strength;
+      } else {
+        // Config B (N/S -, E/W +): focuses horizontally, pulls vertically
+        ionParticle.vx -= qDx * strength;
+        ionParticle.vy += qDy * strength;
+      }
     }
   }
 
@@ -981,7 +991,8 @@ function updateIonMovement() {
     playTone(240 + speed * 35, 0.045, 'sine', 0.025);
   }
 
-  const configName = quadrupole.config === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
+  const activeConfig = quadrupoles[0] ? quadrupoles[0].config : 0;
+  const configName = activeConfig === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
   const fieldLabel = inHighFriction
     ? `${configName} • High Friction`
     : inZeroFriction
