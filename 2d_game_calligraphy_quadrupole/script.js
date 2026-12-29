@@ -149,15 +149,24 @@ const LEVEL_CONFIGS = {
   }
 };
 
-let gameState = 'menu'; // 'menu' | 'playing' | 'paused'
+const STORAGE_KEY = 'calligraphy_quadrupole_progress_v1';
+
+let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'won' | 'failing' | 'failed'
 let selectedLevel = 1;
 let soundEnabled = true;
 let audioCtx = null;
+
+let savedProgress = {
+  unlockedLevel: 1,
+  bestScores: { 1: 0, 2: 0, 3: 0 },
+  bestTimes: { 1: null, 2: null, 3: null }
+};
 
 let attempts = 1;
 let score = 0;
 let progress = 0;
 let animTime = 0;
+let levelStartTime = 0;
 
 // Game Objects (Phase 5)
 const pathway = {
@@ -213,12 +222,45 @@ const inkSplatters = [];
 let isPointerDown = false;
 
 function init() {
+  loadSavedProgress();
   buildParchmentBackground();
   loadLevel(selectedLevel);
   bindCanvasEvents();
   bindMenuEvents();
   bindKeyboardShortcuts();
+  refreshLevelButtons();
   requestAnimationFrame(gameLoop);
+}
+
+function loadSavedProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      savedProgress.unlockedLevel = Math.max(1, Number(parsed.unlockedLevel) || 1);
+      if (parsed.bestScores) Object.assign(savedProgress.bestScores, parsed.bestScores);
+      if (parsed.bestTimes) Object.assign(savedProgress.bestTimes, parsed.bestTimes);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedProgress));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function refreshLevelButtons() {
+  levelButtons.forEach((btn) => {
+    const lvl = Number(btn.dataset.level);
+    const isLocked = lvl > savedProgress.unlockedLevel;
+    btn.classList.toggle('locked', isLocked);
+    btn.disabled = isLocked;
+  });
 }
 
 function loadLevel(levelNum) {
@@ -327,7 +369,9 @@ function bindMenuEvents() {
 
   levelButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      selectedLevel = Number(btn.dataset.level);
+      const lvl = Number(btn.dataset.level);
+      if (lvl > savedProgress.unlockedLevel) return;
+      selectedLevel = lvl;
       levelButtons.forEach((b) => b.classList.remove('selected'));
       btn.classList.add('selected');
       playTone(480 + selectedLevel * 40, 0.07);
@@ -399,6 +443,7 @@ function startGame() {
   gameState = 'playing';
   score = 0;
   progress = 0;
+  levelStartTime = performance.now();
   loadLevel(selectedLevel);
   inkTrail.length = 0;
   inkRipples.length = 0;
@@ -430,6 +475,7 @@ function togglePause() {
 function restartLevel() {
   attempts += 1;
   progress = 0;
+  levelStartTime = performance.now();
   ionParticle.x = pathway.points[0].x;
   ionParticle.y = pathway.points[0].y;
   ionParticle.vx = 0;
@@ -1176,12 +1222,30 @@ function checkCollisions() {
     Math.abs(ionParticle.y - collector.y) < halfH
   ) {
     progress = 100;
-    score = Math.max(100, 1000 - (attempts - 1) * 150);
+    const elapsedSec = Math.max(0.1, (performance.now() - levelStartTime) / 1000);
+    const timeStr = elapsedSec.toFixed(1);
+    score = Math.max(100, selectedLevel * 1000 - (attempts - 1) * 150 - Math.floor(elapsedSec * 5));
+
+    if (selectedLevel >= savedProgress.unlockedLevel && selectedLevel < 3) {
+      savedProgress.unlockedLevel = selectedLevel + 1;
+    }
+    if (score > (savedProgress.bestScores[selectedLevel] || 0)) {
+      savedProgress.bestScores[selectedLevel] = score;
+    }
+    if (
+      savedProgress.bestTimes[selectedLevel] === null ||
+      elapsedSec < savedProgress.bestTimes[selectedLevel]
+    ) {
+      savedProgress.bestTimes[selectedLevel] = Number(timeStr);
+    }
+    saveProgress();
+    refreshLevelButtons();
+
     ionParticle.vx = 0;
     ionParticle.vy = 0;
     gameState = 'won';
     updateHud('Collected!');
-    winSummary.textContent = `Completed in ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'} • Score: ${score}`;
+    winSummary.textContent = `Completed in ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'} • Time: ${timeStr}s • Score: ${score}`;
     winOverlay.classList.remove('hidden');
     playTone(587.33, 0.12, 'triangle', 0.09);
     setTimeout(() => playTone(880, 0.22, 'triangle', 0.09), 90);
