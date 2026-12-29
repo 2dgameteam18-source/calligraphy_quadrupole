@@ -47,8 +47,49 @@ const levelButtons = document.querySelectorAll('.level-btn');
 
 const LEVELS = {
   1: 'Level I: The First Ink Journey',
-  2: 'Level II: Balanced Poles',
+  2: 'Level II: Balanced Poles (Medium)',
   3: 'Level III: Master Scroll'
+};
+
+const LEVEL_CONFIGS = {
+  1: {
+    pathwayWidth: 68,
+    points: [
+      { x: 110, y: 310 },
+      { x: 250, y: 170 },
+      { x: 430, y: 420 },
+      { x: 640, y: 210 },
+      { x: 830, y: 300 }
+    ],
+    quadrupole: { cx: 470, cy: 300, offset: 92 },
+    frictionZone: { x: 560, y: 230, width: 110, height: 90 },
+    zeroFrictionZone: { x: 250, y: 150, width: 115, height: 85 },
+    inkSpills: [
+      { x: 310, y: 255, radius: 26 },
+      { x: 675, y: 315, radius: 22 }
+    ],
+    collector: { x: 830, y: 300, width: 46, height: 54 }
+  },
+  2: {
+    pathwayWidth: 58,
+    points: [
+      { x: 95, y: 165 },
+      { x: 235, y: 440 },
+      { x: 425, y: 170 },
+      { x: 595, y: 430 },
+      { x: 745, y: 215 },
+      { x: 850, y: 320 }
+    ],
+    quadrupole: { cx: 485, cy: 295, offset: 96 },
+    frictionZone: { x: 350, y: 200, width: 105, height: 85 },
+    zeroFrictionZone: { x: 185, y: 340, width: 105, height: 80 },
+    inkSpills: [
+      { x: 270, y: 365, radius: 22 },
+      { x: 515, y: 285, radius: 24 },
+      { x: 700, y: 275, radius: 22 }
+    ],
+    collector: { x: 850, y: 320, width: 46, height: 54 }
+  }
 };
 
 let gameState = 'menu'; // 'menu' | 'playing' | 'paused'
@@ -136,11 +177,43 @@ let isPointerDown = false;
 
 function init() {
   buildParchmentBackground();
-  buildPathwaySamples();
+  loadLevel(selectedLevel);
   bindCanvasEvents();
   bindMenuEvents();
   bindKeyboardShortcuts();
   requestAnimationFrame(gameLoop);
+}
+
+function loadLevel(levelNum) {
+  const cfg = LEVEL_CONFIGS[levelNum] || LEVEL_CONFIGS[1];
+  pathway.width = cfg.pathwayWidth;
+  pathway.points = cfg.points.map((p) => ({ ...p }));
+
+  quadrupole.cx = cfg.quadrupole.cx;
+  quadrupole.cy = cfg.quadrupole.cy;
+  quadrupole.offset = cfg.quadrupole.offset;
+  quadrupole.config = 0;
+  quadrupole.poles = [
+    { label: 'N', dx: 0, dy: -cfg.quadrupole.offset, polarity: 1 },
+    { label: 'S', dx: 0, dy: cfg.quadrupole.offset, polarity: 1 },
+    { label: 'E', dx: cfg.quadrupole.offset, dy: 0, polarity: -1 },
+    { label: 'W', dx: -cfg.quadrupole.offset, dy: 0, polarity: -1 }
+  ];
+
+  Object.assign(frictionZone, cfg.frictionZone);
+  Object.assign(zeroFrictionZone, cfg.zeroFrictionZone);
+  inkSpills.length = 0;
+  for (const s of cfg.inkSpills) {
+    inkSpills.push({ ...s });
+  }
+  Object.assign(collector, cfg.collector);
+
+  ionParticle.x = pathway.points[0].x;
+  ionParticle.y = pathway.points[0].y;
+  ionParticle.vx = 0;
+  ionParticle.vy = 0;
+
+  buildPathwaySamples();
 }
 
 function playTone(freq, duration = 0.08, type = 'sine', gainValue = 0.08) {
@@ -264,10 +337,7 @@ function startGame() {
   gameState = 'playing';
   score = 0;
   progress = 0;
-  ionParticle.x = pathway.points[0].x;
-  ionParticle.y = pathway.points[0].y;
-  ionParticle.vx = 0;
-  ionParticle.vy = 0;
+  loadLevel(selectedLevel);
   inkTrail.length = 0;
   inkRipples.length = 0;
   mainMenu.classList.add('hidden');
