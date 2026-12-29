@@ -11,6 +11,9 @@ const mainMenu = document.getElementById('main-menu');
 const howToPlayPanel = document.getElementById('how-to-play-panel');
 const levelSelectPanel = document.getElementById('level-select-panel');
 const pauseOverlay = document.getElementById('pause-overlay');
+const winOverlay = document.getElementById('win-overlay');
+const failOverlay = document.getElementById('fail-overlay');
+const winSummary = document.getElementById('win-summary');
 const gameHud = document.getElementById('game-hud');
 
 const hudLevelLabel = document.getElementById('hud-level-label');
@@ -34,10 +37,14 @@ const btnHudMenu = document.getElementById('btn-hud-menu');
 const btnResume = document.getElementById('btn-resume');
 const btnPauseRestart = document.getElementById('btn-pause-restart');
 const btnPauseMenu = document.getElementById('btn-pause-menu');
+const btnWinRetry = document.getElementById('btn-win-retry');
+const btnWinMenu = document.getElementById('btn-win-menu');
+const btnFailRetry = document.getElementById('btn-fail-retry');
+const btnFailMenu = document.getElementById('btn-fail-menu');
 const levelButtons = document.querySelectorAll('.level-btn');
 
 const LEVELS = {
-  1: 'Level I: Novice Brush',
+  1: 'Level I: The First Ink Journey',
   2: 'Level II: Balanced Poles',
   3: 'Level III: Master Scroll'
 };
@@ -223,6 +230,10 @@ function bindMenuEvents() {
 
   btnHudMenu.addEventListener('click', returnToMenu);
   btnPauseMenu.addEventListener('click', returnToMenu);
+  btnWinRetry.addEventListener('click', restartLevel);
+  btnWinMenu.addEventListener('click', returnToMenu);
+  btnFailRetry.addEventListener('click', restartLevel);
+  btnFailMenu.addEventListener('click', returnToMenu);
 }
 
 function bindKeyboardShortcuts() {
@@ -249,12 +260,18 @@ function bindKeyboardShortcuts() {
 function startGame() {
   gameState = 'playing';
   progress = 0;
+  ionParticle.x = pathway.points[0].x;
+  ionParticle.y = pathway.points[0].y;
+  ionParticle.vx = 0;
+  ionParticle.vy = 0;
   inkTrail.length = 0;
   inkRipples.length = 0;
   mainMenu.classList.add('hidden');
   howToPlayPanel.classList.add('hidden');
   levelSelectPanel.classList.add('hidden');
   pauseOverlay.classList.add('hidden');
+  winOverlay.classList.add('hidden');
+  failOverlay.classList.add('hidden');
   gameHud.classList.remove('hidden');
   updateHud();
 }
@@ -285,6 +302,8 @@ function restartLevel() {
   gameState = 'playing';
   btnPause.textContent = 'Pause';
   pauseOverlay.classList.add('hidden');
+  winOverlay.classList.add('hidden');
+  failOverlay.classList.add('hidden');
   updateHud();
   playTone(420, 0.09, 'triangle');
 }
@@ -294,6 +313,8 @@ function returnToMenu() {
   gameState = 'menu';
   btnPause.textContent = 'Pause';
   pauseOverlay.classList.add('hidden');
+  winOverlay.classList.add('hidden');
+  failOverlay.classList.add('hidden');
   gameHud.classList.add('hidden');
   mainMenu.classList.remove('hidden');
 }
@@ -476,7 +497,7 @@ function update() {
 function render() {
   ctx.drawImage(parchmentCanvas, 0, 0);
 
-  if (gameState === 'playing' || gameState === 'paused') {
+  if (gameState !== 'menu') {
     drawPathway();
     drawFrictionZone();
     drawZeroFrictionZone();
@@ -870,18 +891,22 @@ function enforceTubeBoundary() {
 }
 
 function checkCollisions() {
-  // Ink spill obstacles
+  // Ink spill obstacles -> Failure condition
   for (const spill of inkSpills) {
     const dist = Math.hypot(ionParticle.x - spill.x, ionParticle.y - spill.y);
     if (dist < ionParticle.radius + spill.radius * 0.78) {
-      playTone(180, 0.16, 'sawtooth', 0.08);
-      inkRipples.push({ x: ionParticle.x, y: ionParticle.y, radius: 6, alpha: 0.65 });
-      restartLevel();
+      playTone(150, 0.2, 'sawtooth', 0.09);
+      inkRipples.push({ x: ionParticle.x, y: ionParticle.y, radius: 6, alpha: 0.75 });
+      ionParticle.vx = 0;
+      ionParticle.vy = 0;
+      gameState = 'failed';
+      updateHud('Ink Spilled!');
+      failOverlay.classList.remove('hidden');
       return;
     }
   }
 
-  // Golden collection container
+  // Golden collection container -> Winning condition
   const halfW = collector.width / 2;
   const halfH = collector.height / 2;
   if (
@@ -889,11 +914,14 @@ function checkCollisions() {
     Math.abs(ionParticle.y - collector.y) < halfH
   ) {
     progress = 100;
-    updateHud('Collected!');
-    playTone(587.33, 0.12, 'triangle', 0.09);
-    setTimeout(() => playTone(880, 0.2, 'triangle', 0.09), 90);
     ionParticle.vx = 0;
     ionParticle.vy = 0;
+    gameState = 'won';
+    updateHud('Collected!');
+    winSummary.textContent = `Completed in ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}`;
+    winOverlay.classList.remove('hidden');
+    playTone(587.33, 0.12, 'triangle', 0.09);
+    setTimeout(() => playTone(880, 0.22, 'triangle', 0.09), 90);
   }
 }
 

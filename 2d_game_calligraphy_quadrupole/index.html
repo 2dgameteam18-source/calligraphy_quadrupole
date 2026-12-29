@@ -55,7 +55,7 @@
             <div class="level-grid">
               <button class="level-btn selected" data-level="1" type="button">
                 <span class="level-num">I</span>
-                <span class="level-name">Novice Brush</span>
+                <span class="level-name">The First Ink Journey</span>
               </button>
               <button class="level-btn" data-level="2" type="button">
                 <span class="level-num">II</span>
@@ -82,6 +82,32 @@
               <button id="btn-resume" class="studio-btn primary" type="button">Resume</button>
               <button id="btn-pause-restart" class="studio-btn" type="button">Restart Level</button>
               <button id="btn-pause-menu" class="studio-btn" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Win Overlay -->
+        <section id="win-overlay" class="menu-overlay hidden" aria-label="Level Complete">
+          <div class="menu-card">
+            <div class="menu-seal" aria-hidden="true">勝</div>
+            <h2 class="panel-title">Scroll Completed!</h2>
+            <p id="win-summary" class="menu-tagline">Completed in 1 attempt</p>
+            <div class="menu-buttons">
+              <button id="btn-win-retry" class="studio-btn primary" type="button">Retry Level</button>
+              <button id="btn-win-menu" class="studio-btn" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Fail Overlay -->
+        <section id="fail-overlay" class="menu-overlay hidden" aria-label="Level Failed">
+          <div class="menu-card">
+            <div class="menu-seal" aria-hidden="true">敗</div>
+            <h2 class="panel-title">Ink Spilled!</h2>
+            <p class="menu-tagline">The ion struck an ink blotch</p>
+            <div class="menu-buttons">
+              <button id="btn-fail-retry" class="studio-btn primary" type="button">Retry Level</button>
+              <button id="btn-fail-menu" class="studio-btn" type="button">Main Menu</button>
             </div>
           </div>
         </section>
