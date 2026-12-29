@@ -62,8 +62,8 @@ const LEVEL_CONFIGS = {
       { x: 830, y: 300 }
     ],
     quadrupoles: [{ cx: 470, cy: 300, offset: 92 }],
-    frictionZone: { x: 560, y: 230, width: 110, height: 90 },
-    zeroFrictionZone: { x: 250, y: 150, width: 115, height: 85 },
+    highFrictionZones: [{ x: 560, y: 230, width: 110, height: 90 }],
+    zeroFrictionZones: [{ x: 250, y: 150, width: 115, height: 85 }],
     inkSpills: [
       { x: 310, y: 255, radius: 26 },
       { x: 675, y: 315, radius: 22 }
@@ -84,8 +84,14 @@ const LEVEL_CONFIGS = {
       { cx: 330, cy: 300, offset: 86, requiredConfig: 0 },
       { cx: 660, cy: 300, offset: 86, requiredConfig: 1 }
     ],
-    frictionZone: { x: 350, y: 200, width: 105, height: 85 },
-    zeroFrictionZone: { x: 185, y: 340, width: 105, height: 80 },
+    highFrictionZones: [
+      { x: 350, y: 200, width: 105, height: 85 },
+      { x: 645, y: 255, width: 95, height: 80 }
+    ],
+    zeroFrictionZones: [
+      { x: 185, y: 340, width: 105, height: 80 },
+      { x: 455, y: 280, width: 95, height: 80 }
+    ],
     inkSpills: [
       { x: 270, y: 365, radius: 22 },
       { x: 515, y: 285, radius: 24 },
@@ -122,8 +128,15 @@ const LEVEL_CONFIGS = {
       { cx: 490, cy: 300, offset: 88, requiredConfig: 1 },
       { cx: 720, cy: 295, offset: 82, requiredConfig: 0 }
     ],
-    frictionZone: { x: 345, y: 285, width: 105, height: 85 },
-    zeroFrictionZone: { x: 575, y: 175, width: 105, height: 80 },
+    highFrictionZones: [
+      { x: 215, y: 295, width: 95, height: 80 },
+      { x: 345, y: 285, width: 105, height: 85 },
+      { x: 665, y: 250, width: 95, height: 80 }
+    ],
+    zeroFrictionZones: [
+      { x: 310, y: 370, width: 95, height: 75 },
+      { x: 575, y: 175, width: 105, height: 80 }
+    ],
     inkSpills: [
       { x: 215, y: 285, radius: 21 },
       { x: 470, y: 300, radius: 22 },
@@ -173,19 +186,10 @@ let pointerTarget = null;
 
 const quadrupoles = [];
 
-const frictionZone = {
-  x: 560,
-  y: 230,
-  width: 110,
-  height: 90
-};
-
-const zeroFrictionZone = {
-  x: 250,
-  y: 150,
-  width: 115,
-  height: 85
-};
+const highFrictionZones = [];
+const zeroFrictionZones = [];
+let currentDamping = 0.94;
+let currentMaxSpeed = 4.2;
 
 let lastMoveSoundTime = 0;
 
@@ -238,8 +242,16 @@ function loadLevel(levelNum) {
     });
   }
 
-  Object.assign(frictionZone, cfg.frictionZone);
-  Object.assign(zeroFrictionZone, cfg.zeroFrictionZone);
+  highFrictionZones.length = 0;
+  for (const z of cfg.highFrictionZones || []) {
+    highFrictionZones.push({ ...z });
+  }
+  zeroFrictionZones.length = 0;
+  for (const z of cfg.zeroFrictionZones || []) {
+    zeroFrictionZones.push({ ...z });
+  }
+  currentDamping = ionParticle.friction;
+  currentMaxSpeed = ionParticle.maxSpeed;
   inkSpills.length = 0;
   for (const s of cfg.inkSpills) {
     inkSpills.push({ ...s });
@@ -621,8 +633,8 @@ function render() {
 
   if (gameState !== 'menu') {
     drawPathway();
-    drawFrictionZone();
-    drawZeroFrictionZone();
+    drawFrictionZones();
+    drawZeroFrictionZones();
     drawInkSpills();
     drawQuadrupoles();
     drawCollector();
@@ -699,48 +711,51 @@ function drawPathway() {
   ctx.restore();
 }
 
-function drawFrictionZone() {
-  const { x, y, width, height } = frictionZone;
-  ctx.save();
-  ctx.fillStyle = 'rgba(186, 136, 72, 0.28)';
-  ctx.strokeStyle = 'rgba(138, 92, 38, 0.75)';
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([5, 4]);
-  ctx.fillRect(x, y, width, height);
-  ctx.strokeRect(x, y, width, height);
+function drawFrictionZones() {
+  for (const zone of highFrictionZones) {
+    const { x, y, width, height } = zone;
+    ctx.save();
+    ctx.fillStyle = 'rgba(186, 136, 72, 0.28)';
+    ctx.strokeStyle = 'rgba(138, 92, 38, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeRect(x, y, width, height);
 
-  // Stippled rough-paper texture lines
-  ctx.setLineDash([]);
-  ctx.strokeStyle = 'rgba(120, 78, 32, 0.35)';
-  ctx.lineWidth = 1;
-  for (let i = 10; i < width; i += 14) {
-    ctx.beginPath();
-    ctx.moveTo(x + i, y + 8);
-    ctx.lineTo(x + i - 6, y + height - 8);
-    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(120, 78, 32, 0.35)';
+    ctx.lineWidth = 1;
+    for (let i = 10; i < width; i += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x + i, y + 8);
+      ctx.lineTo(x + i - 6, y + height - 8);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#6b471e';
+    ctx.font = 'bold 11px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('HIGH FRICTION', x + width / 2, y + height - 8);
+    ctx.restore();
   }
-
-  ctx.fillStyle = '#6b471e';
-  ctx.font = 'bold 11px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('HIGH FRICTION', x + width / 2, y + height - 8);
-  ctx.restore();
 }
 
-function drawZeroFrictionZone() {
-  const { x, y, width, height } = zeroFrictionZone;
-  ctx.save();
-  ctx.fillStyle = 'rgba(72, 148, 130, 0.18)';
-  ctx.strokeStyle = 'rgba(48, 118, 102, 0.7)';
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(x, y, width, height);
-  ctx.strokeRect(x, y, width, height);
+function drawZeroFrictionZones() {
+  for (const zone of zeroFrictionZones) {
+    const { x, y, width, height } = zone;
+    ctx.save();
+    ctx.fillStyle = 'rgba(72, 148, 130, 0.18)';
+    ctx.strokeStyle = 'rgba(48, 118, 102, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeRect(x, y, width, height);
 
-  ctx.fillStyle = '#255c4f';
-  ctx.font = 'bold 11px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('ZERO FRICTION', x + width / 2, y + height - 8);
-  ctx.restore();
+    ctx.fillStyle = '#255c4f';
+    ctx.font = 'bold 11px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ZERO FRICTION', x + width / 2, y + height - 8);
+    ctx.restore();
+  }
 }
 
 function drawInkSpills() {
@@ -975,27 +990,29 @@ function updateIonMovement() {
     }
   }
 
-  const inHighFriction =
-    ionParticle.x >= frictionZone.x &&
-    ionParticle.x <= frictionZone.x + frictionZone.width &&
-    ionParticle.y >= frictionZone.y &&
-    ionParticle.y <= frictionZone.y + frictionZone.height;
+  const isInsideZone = (zone) =>
+    ionParticle.x >= zone.x &&
+    ionParticle.x <= zone.x + zone.width &&
+    ionParticle.y >= zone.y &&
+    ionParticle.y <= zone.y + zone.height;
 
-  const inZeroFriction =
-    ionParticle.x >= zeroFrictionZone.x &&
-    ionParticle.x <= zeroFrictionZone.x + zeroFrictionZone.width &&
-    ionParticle.y >= zeroFrictionZone.y &&
-    ionParticle.y <= zeroFrictionZone.y + zeroFrictionZone.height;
+  const inHighFriction = highFrictionZones.some(isInsideZone);
+  const inZeroFriction = zeroFrictionZones.some(isInsideZone);
 
-  const damping = inHighFriction ? 0.78 : inZeroFriction ? 1.02 : ionParticle.friction;
-  ionParticle.vx *= damping;
-  ionParticle.vy *= damping;
+  const targetDamping = inHighFriction ? 0.78 : inZeroFriction ? 1.02 : ionParticle.friction;
+  const targetMaxSpeed = inHighFriction ? 2.1 : inZeroFriction ? 6.2 : ionParticle.maxSpeed;
 
-  const effectiveMax = inHighFriction ? 2.1 : inZeroFriction ? 6.2 : ionParticle.maxSpeed;
+  // Smooth consecutive friction transition
+  currentDamping += (targetDamping - currentDamping) * 0.12;
+  currentMaxSpeed += (targetMaxSpeed - currentMaxSpeed) * 0.12;
+
+  ionParticle.vx *= currentDamping;
+  ionParticle.vy *= currentDamping;
+
   const speed = Math.hypot(ionParticle.vx, ionParticle.vy);
-  if (speed > effectiveMax) {
-    ionParticle.vx = (ionParticle.vx / speed) * effectiveMax;
-    ionParticle.vy = (ionParticle.vy / speed) * effectiveMax;
+  if (speed > currentMaxSpeed) {
+    ionParticle.vx = (ionParticle.vx / speed) * currentMaxSpeed;
+    ionParticle.vy = (ionParticle.vy / speed) * currentMaxSpeed;
   }
 
   ionParticle.x += ionParticle.vx;
