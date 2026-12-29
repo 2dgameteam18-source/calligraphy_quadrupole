@@ -99,6 +99,15 @@ const frictionZone = {
   height: 90
 };
 
+const zeroFrictionZone = {
+  x: 250,
+  y: 150,
+  width: 115,
+  height: 85
+};
+
+let lastMoveSoundTime = 0;
+
 const inkSpills = [
   { x: 310, y: 255, radius: 26 },
   { x: 675, y: 315, radius: 22 }
@@ -470,6 +479,7 @@ function render() {
   if (gameState === 'playing' || gameState === 'paused') {
     drawPathway();
     drawFrictionZone();
+    drawZeroFrictionZone();
     drawInkSpills();
     drawQuadrupole();
     drawCollector();
@@ -563,7 +573,23 @@ function drawFrictionZone() {
   ctx.fillStyle = '#6b471e';
   ctx.font = 'bold 11px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('FRICTION', x + width / 2, y + height - 8);
+  ctx.fillText('HIGH FRICTION', x + width / 2, y + height - 8);
+  ctx.restore();
+}
+
+function drawZeroFrictionZone() {
+  const { x, y, width, height } = zeroFrictionZone;
+  ctx.save();
+  ctx.fillStyle = 'rgba(72, 148, 130, 0.18)';
+  ctx.strokeStyle = 'rgba(48, 118, 102, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeRect(x, y, width, height);
+
+  ctx.fillStyle = '#255c4f';
+  ctx.font = 'bold 11px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('ZERO FRICTION', x + width / 2, y + height - 8);
   ctx.restore();
 }
 
@@ -765,27 +791,44 @@ function updateIonMovement() {
     }
   }
 
-  const inFriction =
+  const inHighFriction =
     ionParticle.x >= frictionZone.x &&
     ionParticle.x <= frictionZone.x + frictionZone.width &&
     ionParticle.y >= frictionZone.y &&
     ionParticle.y <= frictionZone.y + frictionZone.height;
 
-  const damping = inFriction ? 0.82 : ionParticle.friction;
+  const inZeroFriction =
+    ionParticle.x >= zeroFrictionZone.x &&
+    ionParticle.x <= zeroFrictionZone.x + zeroFrictionZone.width &&
+    ionParticle.y >= zeroFrictionZone.y &&
+    ionParticle.y <= zeroFrictionZone.y + zeroFrictionZone.height;
+
+  const damping = inHighFriction ? 0.78 : inZeroFriction ? 1.02 : ionParticle.friction;
   ionParticle.vx *= damping;
   ionParticle.vy *= damping;
 
+  const effectiveMax = inHighFriction ? 2.1 : inZeroFriction ? 6.2 : ionParticle.maxSpeed;
   const speed = Math.hypot(ionParticle.vx, ionParticle.vy);
-  if (speed > ionParticle.maxSpeed) {
-    ionParticle.vx = (ionParticle.vx / speed) * ionParticle.maxSpeed;
-    ionParticle.vy = (ionParticle.vy / speed) * ionParticle.maxSpeed;
+  if (speed > effectiveMax) {
+    ionParticle.vx = (ionParticle.vx / speed) * effectiveMax;
+    ionParticle.vy = (ionParticle.vy / speed) * effectiveMax;
   }
 
   ionParticle.x += ionParticle.vx;
   ionParticle.y += ionParticle.vy;
 
+  const now = performance.now();
+  if (speed > 1.2 && now - lastMoveSoundTime > 190) {
+    lastMoveSoundTime = now;
+    playTone(240 + speed * 35, 0.045, 'sine', 0.025);
+  }
+
   const configName = quadrupole.config === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
-  const fieldLabel = inFriction ? `${configName} • Friction` : configName;
+  const fieldLabel = inHighFriction
+    ? `${configName} • High Friction`
+    : inZeroFriction
+      ? `${configName} • Zero Friction`
+      : configName;
   updateHud(fieldLabel);
 }
 
@@ -819,6 +862,9 @@ function enforceTubeBoundary() {
     if (dot > 0) {
       ionParticle.vx -= 1.2 * dot * nx;
       ionParticle.vy -= 1.2 * dot * ny;
+      if (dot > 0.8) {
+        playTone(210, 0.04, 'sine', 0.035);
+      }
     }
   }
 }
@@ -844,7 +890,8 @@ function checkCollisions() {
   ) {
     progress = 100;
     updateHud('Collected!');
-    playTone(660, 0.18, 'triangle', 0.1);
+    playTone(587.33, 0.12, 'triangle', 0.09);
+    setTimeout(() => playTone(880, 0.2, 'triangle', 0.09), 90);
     ionParticle.vx = 0;
     ionParticle.vy = 0;
   }
