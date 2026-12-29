@@ -48,6 +48,59 @@ let audioCtx = null;
 
 let attempts = 1;
 let progress = 0;
+let animTime = 0;
+
+// Game Objects (Phase 5)
+const pathway = {
+  width: 68,
+  points: [
+    { x: 110, y: 310 },
+    { x: 250, y: 170 },
+    { x: 430, y: 420 },
+    { x: 640, y: 210 },
+    { x: 830, y: 300 }
+  ]
+};
+
+const ionParticle = {
+  x: 110,
+  y: 310,
+  radius: 10,
+  vx: 0,
+  vy: 0
+};
+
+const quadrupole = {
+  cx: 470,
+  cy: 300,
+  offset: 92,
+  poleRadius: 22,
+  poles: [
+    { dx: 0, dy: -92, polarity: 1 },
+    { dx: 0, dy: 92, polarity: 1 },
+    { dx: -92, dy: 0, polarity: -1 },
+    { dx: 92, dy: 0, polarity: -1 }
+  ]
+};
+
+const frictionZone = {
+  x: 560,
+  y: 230,
+  width: 110,
+  height: 90
+};
+
+const inkSpills = [
+  { x: 310, y: 255, radius: 26 },
+  { x: 675, y: 315, radius: 22 }
+];
+
+const collector = {
+  x: 830,
+  y: 300,
+  width: 46,
+  height: 54
+};
 
 const inkTrail = [];
 const inkRipples = [];
@@ -194,6 +247,10 @@ function togglePause() {
 function restartLevel() {
   attempts += 1;
   progress = 0;
+  ionParticle.x = pathway.points[0].x;
+  ionParticle.y = pathway.points[0].y;
+  ionParticle.vx = 0;
+  ionParticle.vy = 0;
   inkTrail.length = 0;
   inkRipples.length = 0;
   gameState = 'playing';
@@ -350,6 +407,7 @@ function addInkPoint(x, y, size) {
 
 function update() {
   if (gameState === 'paused') return;
+  animTime += 0.04;
 
   for (let i = inkTrail.length - 1; i >= 0; i--) {
     inkTrail[i].alpha -= 0.015;
@@ -371,6 +429,15 @@ function update() {
 function render() {
   ctx.drawImage(parchmentCanvas, 0, 0);
 
+  if (gameState === 'playing' || gameState === 'paused') {
+    drawPathway();
+    drawFrictionZone();
+    drawInkSpills();
+    drawQuadrupole();
+    drawCollector();
+    drawIonParticle();
+  }
+
   for (const ripple of inkRipples) {
     ctx.beginPath();
     ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
@@ -391,6 +458,197 @@ function gameLoop() {
   update();
   render();
   requestAnimationFrame(gameLoop);
+}
+
+// --- Phase 5: Game Object Renderers ---
+
+function tracePathwayCurve(targetCtx) {
+  const pts = pathway.points;
+  targetCtx.beginPath();
+  targetCtx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const midX = (pts[i].x + pts[i + 1].x) / 2;
+    const midY = (pts[i].y + pts[i + 1].y) / 2;
+    targetCtx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+  }
+  const last = pts[pts.length - 1];
+  targetCtx.lineTo(last.x, last.y);
+}
+
+function drawPathway() {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Outer sumi-ink tube border
+  tracePathwayCurve(ctx);
+  ctx.strokeStyle = 'rgba(42, 32, 24, 0.72)';
+  ctx.lineWidth = pathway.width + 8;
+  ctx.stroke();
+
+  // Inner parchment channel
+  tracePathwayCurve(ctx);
+  ctx.strokeStyle = '#f8eed9';
+  ctx.lineWidth = pathway.width;
+  ctx.stroke();
+
+  // Subtle center guide line
+  tracePathwayCurve(ctx);
+  ctx.setLineDash([8, 10]);
+  ctx.strokeStyle = 'rgba(138, 109, 70, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFrictionZone() {
+  const { x, y, width, height } = frictionZone;
+  ctx.save();
+  ctx.fillStyle = 'rgba(186, 136, 72, 0.28)';
+  ctx.strokeStyle = 'rgba(138, 92, 38, 0.75)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 4]);
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeRect(x, y, width, height);
+
+  // Stippled rough-paper texture lines
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(120, 78, 32, 0.35)';
+  ctx.lineWidth = 1;
+  for (let i = 10; i < width; i += 14) {
+    ctx.beginPath();
+    ctx.moveTo(x + i, y + 8);
+    ctx.lineTo(x + i - 6, y + height - 8);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#6b471e';
+  ctx.font = 'bold 11px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('FRICTION', x + width / 2, y + height - 8);
+  ctx.restore();
+}
+
+function drawInkSpills() {
+  for (const spill of inkSpills) {
+    ctx.save();
+    ctx.translate(spill.x, spill.y);
+    ctx.fillStyle = 'rgba(26, 21, 18, 0.88)';
+
+    // Organic blotch lobes
+    const lobes = 7;
+    ctx.beginPath();
+    for (let i = 0; i <= lobes; i++) {
+      const angle = (i / lobes) * Math.PI * 2;
+      const r = spill.radius * (0.82 + 0.24 * Math.sin(i * 2.3 + spill.x));
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Glossy ink highlight
+    ctx.fillStyle = 'rgba(246, 235, 212, 0.22)';
+    ctx.beginPath();
+    ctx.arc(-spill.radius * 0.28, -spill.radius * 0.28, spill.radius * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawQuadrupole() {
+  const { cx, cy, offset, poleRadius, poles } = quadrupole;
+  ctx.save();
+
+  // Subtle quadrupole field ring
+  ctx.strokeStyle = 'rgba(181, 56, 42, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, offset, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (const pole of poles) {
+    const px = cx + pole.dx;
+    const py = cy + pole.dy;
+    const isPositive = pole.polarity > 0;
+
+    ctx.beginPath();
+    ctx.arc(px, py, poleRadius, 0, Math.PI * 2);
+    ctx.fillStyle = isPositive ? '#b5382a' : '#2d3b4e';
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#c89b4b';
+    ctx.stroke();
+
+    ctx.fillStyle = '#f9ebd2';
+    ctx.font = 'bold 18px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isPositive ? '+' : '−', px, py + 1);
+  }
+  ctx.restore();
+}
+
+function drawCollector() {
+  const { x, y, width, height } = collector;
+  ctx.save();
+  ctx.translate(x, y);
+
+  const grad = ctx.createLinearGradient(-width / 2, -height / 2, width / 2, height / 2);
+  grad.addColorStop(0, '#f3d27a');
+  grad.addColorStop(0.5, '#c89b4b');
+  grad.addColorStop(1, '#8a6220');
+
+  // Golden vessel body
+  ctx.fillStyle = grad;
+  ctx.strokeStyle = '#5c3f10';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2, -height / 2, width, height, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner rim & shimmer
+  ctx.strokeStyle = 'rgba(255, 248, 220, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-width / 2 + 5, -height / 2 + 5, width - 10, height - 10);
+
+  ctx.fillStyle = '#4a310b';
+  ctx.font = 'bold 16px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('金', 0, 1);
+  ctx.restore();
+}
+
+function drawIonParticle() {
+  const pulse = 1 + Math.sin(animTime * 2) * 0.14;
+  const { x, y, radius } = ionParticle;
+  ctx.save();
+
+  // Outer warm glow
+  const glow = ctx.createRadialGradient(x, y, 2, x, y, radius * 2.6 * pulse);
+  glow.addColorStop(0, 'rgba(255, 232, 148, 0.95)');
+  glow.addColorStop(0.45, 'rgba(218, 152, 54, 0.55)');
+  glow.addColorStop(1, 'rgba(218, 152, 54, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 2.6 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Core particle
+  ctx.fillStyle = '#fff8dc';
+  ctx.strokeStyle = '#c89b4b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 init();
