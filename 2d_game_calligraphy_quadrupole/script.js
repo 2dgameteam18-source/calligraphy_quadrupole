@@ -27,6 +27,7 @@ const btnHowBack = document.getElementById('btn-how-back');
 const btnLevelStart = document.getElementById('btn-level-start');
 const btnLevelBack = document.getElementById('btn-level-back');
 
+const btnSwitchField = document.getElementById('btn-switch-field');
 const btnPause = document.getElementById('btn-pause');
 const btnRestart = document.getElementById('btn-restart');
 const btnHudMenu = document.getElementById('btn-hud-menu');
@@ -82,11 +83,12 @@ const quadrupole = {
   cy: 300,
   offset: 92,
   poleRadius: 22,
+  config: 0, // 0 = Config A (N/S +, E/W -), 1 = Config B (N/S -, E/W +)
   poles: [
-    { dx: 0, dy: -92, polarity: 1 },
-    { dx: 0, dy: 92, polarity: 1 },
-    { dx: -92, dy: 0, polarity: -1 },
-    { dx: 92, dy: 0, polarity: -1 }
+    { label: 'N', dx: 0, dy: -92, polarity: 1 },
+    { label: 'S', dx: 0, dy: 92, polarity: 1 },
+    { label: 'E', dx: 92, dy: 0, polarity: -1 },
+    { label: 'W', dx: -92, dy: 0, polarity: -1 }
   ]
 };
 
@@ -203,6 +205,7 @@ function bindMenuEvents() {
     }
   });
 
+  btnSwitchField.addEventListener('click', toggleQuadrupoleConfig);
   btnPause.addEventListener('click', togglePause);
   btnResume.addEventListener('click', togglePause);
 
@@ -219,6 +222,10 @@ function bindKeyboardShortcuts() {
     if (gameState === 'menu') return;
     if (e.code === 'Space') {
       e.preventDefault();
+      if (gameState === 'playing') {
+        toggleQuadrupoleConfig();
+      }
+    } else if (e.key === 'p' || e.key === 'P') {
       togglePause();
     } else if (e.key === 'r' || e.key === 'R') {
       restartLevel();
@@ -282,13 +289,28 @@ function returnToMenu() {
   mainMenu.classList.remove('hidden');
 }
 
-function updateHud(fieldLabel = 'Balanced') {
+function toggleQuadrupoleConfig() {
+  quadrupole.config = quadrupole.config === 0 ? 1 : 0;
+  for (const pole of quadrupole.poles) {
+    pole.polarity *= -1;
+  }
+  const configName = quadrupole.config === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
+  hudField.textContent = `Field: ${configName}`;
+  playTone(quadrupole.config === 0 ? 520 : 640, 0.08, 'triangle', 0.07);
+}
+
+function updateHud(fieldLabel = null) {
   hudLevelLabel.textContent = LEVELS[selectedLevel] || LEVELS[1];
   const clamped = Math.min(100, Math.max(0, Math.round(progress)));
   hudProgressFill.style.width = `${clamped}%`;
   hudProgressText.textContent = `${clamped}%`;
   hudAttempts.textContent = `Attempts: ${attempts}`;
-  hudField.textContent = `Field: ${fieldLabel}`;
+  if (fieldLabel) {
+    hudField.textContent = `Field: ${fieldLabel}`;
+  } else {
+    const configName = quadrupole.config === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
+    hudField.textContent = `Field: ${configName}`;
+  }
 }
 
 function buildParchmentBackground() {
@@ -601,10 +623,10 @@ function drawQuadrupole() {
     ctx.stroke();
 
     ctx.fillStyle = '#f9ebd2';
-    ctx.font = 'bold 18px Georgia, serif';
+    ctx.font = 'bold 14px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(isPositive ? '+' : '−', px, py + 1);
+    ctx.fillText(`${pole.label}${isPositive ? '+' : '−'}`, px, py + 1);
   }
   ctx.restore();
 }
@@ -726,6 +748,23 @@ function updateIonMovement() {
   ionParticle.vx += dirX * ionParticle.accel;
   ionParticle.vy += dirY * ionParticle.accel;
 
+  // Apply quadrupole field force when ion is within the quadrupole's influence radius
+  const qDx = ionParticle.x - quadrupole.cx;
+  const qDy = ionParticle.y - quadrupole.cy;
+  const qDist = Math.hypot(qDx, qDy);
+  if (qDist < 220) {
+    const strength = 0.0022 * (1 - qDist / 220);
+    if (quadrupole.config === 0) {
+      // Config A (N/S +, E/W -): focuses vertically, pulls horizontally
+      ionParticle.vy -= qDy * strength;
+      ionParticle.vx += qDx * strength;
+    } else {
+      // Config B (N/S -, E/W +): focuses horizontally, pulls vertically
+      ionParticle.vx -= qDx * strength;
+      ionParticle.vy += qDy * strength;
+    }
+  }
+
   const inFriction =
     ionParticle.x >= frictionZone.x &&
     ionParticle.x <= frictionZone.x + frictionZone.width &&
@@ -745,7 +784,8 @@ function updateIonMovement() {
   ionParticle.x += ionParticle.vx;
   ionParticle.y += ionParticle.vy;
 
-  const fieldLabel = inFriction ? 'High Friction' : speed > 2.2 ? 'Flowing' : 'Balanced';
+  const configName = quadrupole.config === 0 ? 'Config A (N/S+)' : 'Config B (E/W+)';
+  const fieldLabel = inFriction ? `${configName} • Friction` : configName;
   updateHud(fieldLabel);
 }
 
