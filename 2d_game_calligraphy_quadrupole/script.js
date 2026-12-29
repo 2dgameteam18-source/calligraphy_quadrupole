@@ -39,6 +39,7 @@ const btnHudMenu = document.getElementById('btn-hud-menu');
 const btnResume = document.getElementById('btn-resume');
 const btnPauseRestart = document.getElementById('btn-pause-restart');
 const btnPauseMenu = document.getElementById('btn-pause-menu');
+const btnWinNext = document.getElementById('btn-win-next');
 const btnWinRetry = document.getElementById('btn-win-retry');
 const btnWinMenu = document.getElementById('btn-win-menu');
 const btnFailRetry = document.getElementById('btn-fail-retry');
@@ -358,6 +359,15 @@ function bindMenuEvents() {
 
   btnHudMenu.addEventListener('click', returnToMenu);
   btnPauseMenu.addEventListener('click', returnToMenu);
+  btnWinNext.addEventListener('click', () => {
+    if (selectedLevel < 3) {
+      selectedLevel += 1;
+      attempts = 1;
+      startGame();
+    } else {
+      returnToMenu();
+    }
+  });
   btnWinRetry.addEventListener('click', restartLevel);
   btnWinMenu.addEventListener('click', returnToMenu);
   btnFailRetry.addEventListener('click', restartLevel);
@@ -1005,8 +1015,13 @@ function updateIonMovement() {
 
       if (q.requiredConfig !== undefined && qDist < 120 && q.config !== q.requiredConfig) {
         fieldMismatch = true;
-        ionParticle.vx *= 0.86;
-        ionParticle.vy *= 0.86;
+        ionParticle.vx *= 0.78;
+        ionParticle.vy *= 0.78;
+        if (qDist < 90 && qDist > 1) {
+          // Gentle repelling barrier until the player switches to the required configuration
+          ionParticle.vx += (qDx / qDist) * 0.45;
+          ionParticle.vy += (qDy / qDist) * 0.45;
+        }
       }
     }
   }
