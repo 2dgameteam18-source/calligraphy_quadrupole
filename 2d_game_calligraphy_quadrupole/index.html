@@ -73,10 +73,45 @@
           </div>
         </section>
 
+        <!-- Pause Overlay -->
+        <section id="pause-overlay" class="menu-overlay hidden" aria-label="Game Paused">
+          <div class="menu-card">
+            <h2 class="panel-title">Scroll Paused</h2>
+            <p class="menu-tagline">Rest the brush before continuing</p>
+            <div class="menu-buttons">
+              <button id="btn-resume" class="studio-btn primary" type="button">Resume</button>
+              <button id="btn-pause-restart" class="studio-btn" type="button">Restart Level</button>
+              <button id="btn-pause-menu" class="studio-btn" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
         <!-- In-Game HUD -->
         <div id="game-hud" class="game-hud hidden">
-          <span id="hud-level-label" class="hud-badge">Level I: Novice Brush</span>
-          <button id="btn-hud-menu" class="studio-btn small" type="button">Menu</button>
+          <div class="hud-top">
+            <div class="hud-group">
+              <span id="hud-level-label" class="hud-badge strong">Level I: Novice Brush</span>
+              <div class="hud-progress-wrap" aria-label="Level Progress">
+                <span class="hud-label">Progress</span>
+                <div class="hud-progress-track">
+                  <div id="hud-progress-fill" class="hud-progress-fill" style="width: 0%;"></div>
+                </div>
+                <span id="hud-progress-text" class="hud-value">0%</span>
+              </div>
+            </div>
+
+            <div class="hud-group">
+              <span id="hud-attempts" class="hud-badge">Attempts: 1</span>
+              <span id="hud-field" class="hud-badge field-badge">Field: Balanced</span>
+              <button id="btn-pause" class="studio-btn small" type="button">Pause</button>
+              <button id="btn-restart" class="studio-btn small" type="button">Restart</button>
+              <button id="btn-hud-menu" class="studio-btn small" type="button">Menu</button>
+            </div>
+          </div>
+
+          <div id="hud-controls" class="hud-controls">
+            Click &amp; drag on parchment to brush ink &bull; <strong>Space</strong>: Pause &bull; <strong>R</strong>: Restart
+          </div>
         </div>
       </div>
       <div class="scroll-rod scroll-rod-bottom" aria-hidden="true"></div>

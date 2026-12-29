@@ -10,8 +10,14 @@ const pCtx = parchmentCanvas.getContext('2d');
 const mainMenu = document.getElementById('main-menu');
 const howToPlayPanel = document.getElementById('how-to-play-panel');
 const levelSelectPanel = document.getElementById('level-select-panel');
+const pauseOverlay = document.getElementById('pause-overlay');
 const gameHud = document.getElementById('game-hud');
+
 const hudLevelLabel = document.getElementById('hud-level-label');
+const hudProgressFill = document.getElementById('hud-progress-fill');
+const hudProgressText = document.getElementById('hud-progress-text');
+const hudAttempts = document.getElementById('hud-attempts');
+const hudField = document.getElementById('hud-field');
 
 const btnPlay = document.getElementById('btn-play');
 const btnHowToPlay = document.getElementById('btn-how-to-play');
@@ -20,7 +26,13 @@ const btnSound = document.getElementById('btn-sound');
 const btnHowBack = document.getElementById('btn-how-back');
 const btnLevelStart = document.getElementById('btn-level-start');
 const btnLevelBack = document.getElementById('btn-level-back');
+
+const btnPause = document.getElementById('btn-pause');
+const btnRestart = document.getElementById('btn-restart');
 const btnHudMenu = document.getElementById('btn-hud-menu');
+const btnResume = document.getElementById('btn-resume');
+const btnPauseRestart = document.getElementById('btn-pause-restart');
+const btnPauseMenu = document.getElementById('btn-pause-menu');
 const levelButtons = document.querySelectorAll('.level-btn');
 
 const LEVELS = {
@@ -29,10 +41,13 @@ const LEVELS = {
   3: 'Level III: Master Scroll'
 };
 
-let gameState = 'menu'; // 'menu' | 'playing'
+let gameState = 'menu'; // 'menu' | 'playing' | 'paused'
 let selectedLevel = 1;
 let soundEnabled = true;
 let audioCtx = null;
+
+let attempts = 1;
+let progress = 0;
 
 const inkTrail = [];
 const inkRipples = [];
@@ -42,6 +57,7 @@ function init() {
   buildParchmentBackground();
   bindCanvasEvents();
   bindMenuEvents();
+  bindKeyboardShortcuts();
   requestAnimationFrame(gameLoop);
 }
 
@@ -73,6 +89,7 @@ function playTone(freq, duration = 0.08, type = 'sine', gainValue = 0.08) {
 function bindMenuEvents() {
   btnPlay.addEventListener('click', () => {
     playTone(520, 0.1, 'triangle');
+    attempts = 1;
     startGame();
   });
 
@@ -112,6 +129,7 @@ function bindMenuEvents() {
   btnLevelStart.addEventListener('click', () => {
     playTone(560, 0.1, 'triangle');
     levelSelectPanel.classList.add('hidden');
+    attempts = 1;
     startGame();
   });
 
@@ -124,21 +142,83 @@ function bindMenuEvents() {
     }
   });
 
-  btnHudMenu.addEventListener('click', () => {
-    playTone(360, 0.08);
-    gameState = 'menu';
-    gameHud.classList.add('hidden');
-    mainMenu.classList.remove('hidden');
+  btnPause.addEventListener('click', togglePause);
+  btnResume.addEventListener('click', togglePause);
+
+  btnRestart.addEventListener('click', restartLevel);
+  btnPauseRestart.addEventListener('click', restartLevel);
+
+  btnHudMenu.addEventListener('click', returnToMenu);
+  btnPauseMenu.addEventListener('click', returnToMenu);
+}
+
+function bindKeyboardShortcuts() {
+  window.addEventListener('keydown', (e) => {
+    if (gameState === 'menu') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      togglePause();
+    } else if (e.key === 'r' || e.key === 'R') {
+      restartLevel();
+    }
   });
 }
 
 function startGame() {
   gameState = 'playing';
+  progress = 0;
+  inkTrail.length = 0;
+  inkRipples.length = 0;
   mainMenu.classList.add('hidden');
   howToPlayPanel.classList.add('hidden');
   levelSelectPanel.classList.add('hidden');
-  hudLevelLabel.textContent = LEVELS[selectedLevel] || LEVELS[1];
+  pauseOverlay.classList.add('hidden');
   gameHud.classList.remove('hidden');
+  updateHud();
+}
+
+function togglePause() {
+  if (gameState === 'playing') {
+    gameState = 'paused';
+    btnPause.textContent = 'Resume';
+    pauseOverlay.classList.remove('hidden');
+    playTone(330, 0.08);
+  } else if (gameState === 'paused') {
+    gameState = 'playing';
+    btnPause.textContent = 'Pause';
+    pauseOverlay.classList.add('hidden');
+    playTone(490, 0.08);
+  }
+}
+
+function restartLevel() {
+  attempts += 1;
+  progress = 0;
+  inkTrail.length = 0;
+  inkRipples.length = 0;
+  gameState = 'playing';
+  btnPause.textContent = 'Pause';
+  pauseOverlay.classList.add('hidden');
+  updateHud();
+  playTone(420, 0.09, 'triangle');
+}
+
+function returnToMenu() {
+  playTone(360, 0.08);
+  gameState = 'menu';
+  btnPause.textContent = 'Pause';
+  pauseOverlay.classList.add('hidden');
+  gameHud.classList.add('hidden');
+  mainMenu.classList.remove('hidden');
+}
+
+function updateHud(fieldLabel = 'Balanced') {
+  hudLevelLabel.textContent = LEVELS[selectedLevel] || LEVELS[1];
+  const clamped = Math.min(100, Math.max(0, Math.round(progress)));
+  hudProgressFill.style.width = `${clamped}%`;
+  hudProgressText.textContent = `${clamped}%`;
+  hudAttempts.textContent = `Attempts: ${attempts}`;
+  hudField.textContent = `Field: ${fieldLabel}`;
 }
 
 function buildParchmentBackground() {
@@ -224,6 +304,7 @@ function drawSealStamp(targetCtx, x, y, char) {
 
 function bindCanvasEvents() {
   canvas.addEventListener('pointerdown', (e) => {
+    if (gameState === 'paused') return;
     isPointerDown = true;
     const pos = getCanvasPos(e);
     inkRipples.push({ x: pos.x, y: pos.y, radius: 4, alpha: 0.45 });
@@ -234,8 +315,17 @@ function bindCanvasEvents() {
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (gameState === 'paused') return;
     const pos = getCanvasPos(e);
     addInkPoint(pos.x, pos.y, isPointerDown ? 5.5 : 2.5);
+
+    if (gameState === 'playing' && isPointerDown) {
+      progress = Math.min(100, progress + 0.35);
+      const dx = Math.abs(pos.x - canvas.width / 2);
+      const dy = Math.abs(pos.y - canvas.height / 2);
+      const fieldLabel = dx + dy < 160 ? 'Focused' : dx > dy ? 'Horizontal Pull' : 'Vertical Pull';
+      updateHud(fieldLabel);
+    }
   });
 
   window.addEventListener('pointerup', () => {
@@ -259,6 +349,8 @@ function addInkPoint(x, y, size) {
 }
 
 function update() {
+  if (gameState === 'paused') return;
+
   for (let i = inkTrail.length - 1; i >= 0; i--) {
     inkTrail[i].alpha -= 0.015;
     inkTrail[i].size *= 0.985;
