@@ -67,8 +67,15 @@ const ionParticle = {
   y: 310,
   radius: 10,
   vx: 0,
-  vy: 0
+  vy: 0,
+  accel: 0.32,
+  maxSpeed: 4.2,
+  friction: 0.94
 };
+
+const pathwaySamples = [];
+const keysPressed = new Set();
+let pointerTarget = null;
 
 const quadrupole = {
   cx: 470,
@@ -108,6 +115,7 @@ let isPointerDown = false;
 
 function init() {
   buildParchmentBackground();
+  buildPathwaySamples();
   bindCanvasEvents();
   bindMenuEvents();
   bindKeyboardShortcuts();
@@ -207,6 +215,7 @@ function bindMenuEvents() {
 
 function bindKeyboardShortcuts() {
   window.addEventListener('keydown', (e) => {
+    keysPressed.add(e.key.toLowerCase());
     if (gameState === 'menu') return;
     if (e.code === 'Space') {
       e.preventDefault();
@@ -214,6 +223,10 @@ function bindKeyboardShortcuts() {
     } else if (e.key === 'r' || e.key === 'R') {
       restartLevel();
     }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keysPressed.delete(e.key.toLowerCase());
   });
 }
 
@@ -364,6 +377,7 @@ function bindCanvasEvents() {
     if (gameState === 'paused') return;
     isPointerDown = true;
     const pos = getCanvasPos(e);
+    pointerTarget = pos;
     inkRipples.push({ x: pos.x, y: pos.y, radius: 4, alpha: 0.45 });
     addInkPoint(pos.x, pos.y, 6);
     if (gameState === 'playing') {
@@ -374,19 +388,15 @@ function bindCanvasEvents() {
   canvas.addEventListener('pointermove', (e) => {
     if (gameState === 'paused') return;
     const pos = getCanvasPos(e);
-    addInkPoint(pos.x, pos.y, isPointerDown ? 5.5 : 2.5);
-
-    if (gameState === 'playing' && isPointerDown) {
-      progress = Math.min(100, progress + 0.35);
-      const dx = Math.abs(pos.x - canvas.width / 2);
-      const dy = Math.abs(pos.y - canvas.height / 2);
-      const fieldLabel = dx + dy < 160 ? 'Focused' : dx > dy ? 'Horizontal Pull' : 'Vertical Pull';
-      updateHud(fieldLabel);
+    if (isPointerDown) {
+      pointerTarget = pos;
     }
+    addInkPoint(pos.x, pos.y, isPointerDown ? 5.5 : 2.5);
   });
 
   window.addEventListener('pointerup', () => {
     isPointerDown = false;
+    pointerTarget = null;
   });
 }
 
@@ -408,6 +418,12 @@ function addInkPoint(x, y, size) {
 function update() {
   if (gameState === 'paused') return;
   animTime += 0.04;
+
+  if (gameState === 'playing') {
+    updateIonMovement();
+    enforceTubeBoundary();
+    checkCollisions();
+  }
 
   for (let i = inkTrail.length - 1; i >= 0; i--) {
     inkTrail[i].alpha -= 0.015;
@@ -649,6 +665,149 @@ function drawIonParticle() {
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+}
+
+// --- Phase 6: Ion Movement, Tube Boundary & Collisions ---
+
+function buildPathwaySamples() {
+  pathwaySamples.length = 0;
+  const pts = pathway.points;
+  let prevX = pts[0].x;
+  let prevY = pts[0].y;
+  const stepsPerSeg = 28;
+
+  for (let i = 1; i < pts.length - 1; i++) {
+    const midX = (pts[i].x + pts[i + 1].x) / 2;
+    const midY = (pts[i].y + pts[i + 1].y) / 2;
+    for (let s = 0; s <= stepsPerSeg; s++) {
+      const t = s / stepsPerSeg;
+      const inv = 1 - t;
+      const x = inv * inv * prevX + 2 * inv * t * pts[i].x + t * t * midX;
+      const y = inv * inv * prevY + 2 * inv * t * pts[i].y + t * t * midY;
+      pathwaySamples.push({ x, y });
+    }
+    prevX = midX;
+    prevY = midY;
+  }
+
+  const last = pts[pts.length - 1];
+  for (let s = 1; s <= stepsPerSeg; s++) {
+    const t = s / stepsPerSeg;
+    pathwaySamples.push({
+      x: prevX + (last.x - prevX) * t,
+      y: prevY + (last.y - prevY) * t
+    });
+  }
+}
+
+function updateIonMovement() {
+  let dirX = 0;
+  let dirY = 0;
+
+  if (keysPressed.has('arrowright') || keysPressed.has('d')) dirX += 1;
+  if (keysPressed.has('arrowleft') || keysPressed.has('a')) dirX -= 1;
+  if (keysPressed.has('arrowdown') || keysPressed.has('s')) dirY += 1;
+  if (keysPressed.has('arrowup') || keysPressed.has('w')) dirY -= 1;
+
+  if (pointerTarget && isPointerDown) {
+    const dx = pointerTarget.x - ionParticle.x;
+    const dy = pointerTarget.y - ionParticle.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 6) {
+      dirX = dx / dist;
+      dirY = dy / dist;
+    }
+  } else if (dirX !== 0 || dirY !== 0) {
+    const len = Math.hypot(dirX, dirY);
+    dirX /= len;
+    dirY /= len;
+  }
+
+  ionParticle.vx += dirX * ionParticle.accel;
+  ionParticle.vy += dirY * ionParticle.accel;
+
+  const inFriction =
+    ionParticle.x >= frictionZone.x &&
+    ionParticle.x <= frictionZone.x + frictionZone.width &&
+    ionParticle.y >= frictionZone.y &&
+    ionParticle.y <= frictionZone.y + frictionZone.height;
+
+  const damping = inFriction ? 0.82 : ionParticle.friction;
+  ionParticle.vx *= damping;
+  ionParticle.vy *= damping;
+
+  const speed = Math.hypot(ionParticle.vx, ionParticle.vy);
+  if (speed > ionParticle.maxSpeed) {
+    ionParticle.vx = (ionParticle.vx / speed) * ionParticle.maxSpeed;
+    ionParticle.vy = (ionParticle.vy / speed) * ionParticle.maxSpeed;
+  }
+
+  ionParticle.x += ionParticle.vx;
+  ionParticle.y += ionParticle.vy;
+
+  const fieldLabel = inFriction ? 'High Friction' : speed > 2.2 ? 'Flowing' : 'Balanced';
+  updateHud(fieldLabel);
+}
+
+function enforceTubeBoundary() {
+  if (pathwaySamples.length === 0) return;
+
+  let closestIdx = 0;
+  let minDistSq = Infinity;
+  for (let i = 0; i < pathwaySamples.length; i++) {
+    const dx = ionParticle.x - pathwaySamples[i].x;
+    const dy = ionParticle.y - pathwaySamples[i].y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq < minDistSq) {
+      minDistSq = dSq;
+      closestIdx = i;
+    }
+  }
+
+  progress = (closestIdx / (pathwaySamples.length - 1)) * 100;
+
+  const maxRadius = pathway.width / 2 - ionParticle.radius;
+  const dist = Math.sqrt(minDistSq);
+  if (dist > maxRadius && dist > 0) {
+    const nx = (ionParticle.x - pathwaySamples[closestIdx].x) / dist;
+    const ny = (ionParticle.y - pathwaySamples[closestIdx].y) / dist;
+    ionParticle.x = pathwaySamples[closestIdx].x + nx * maxRadius;
+    ionParticle.y = pathwaySamples[closestIdx].y + ny * maxRadius;
+
+    // Dampen outward velocity along the wall normal
+    const dot = ionParticle.vx * nx + ionParticle.vy * ny;
+    if (dot > 0) {
+      ionParticle.vx -= 1.2 * dot * nx;
+      ionParticle.vy -= 1.2 * dot * ny;
+    }
+  }
+}
+
+function checkCollisions() {
+  // Ink spill obstacles
+  for (const spill of inkSpills) {
+    const dist = Math.hypot(ionParticle.x - spill.x, ionParticle.y - spill.y);
+    if (dist < ionParticle.radius + spill.radius * 0.78) {
+      playTone(180, 0.16, 'sawtooth', 0.08);
+      inkRipples.push({ x: ionParticle.x, y: ionParticle.y, radius: 6, alpha: 0.65 });
+      restartLevel();
+      return;
+    }
+  }
+
+  // Golden collection container
+  const halfW = collector.width / 2;
+  const halfH = collector.height / 2;
+  if (
+    Math.abs(ionParticle.x - collector.x) < halfW &&
+    Math.abs(ionParticle.y - collector.y) < halfH
+  ) {
+    progress = 100;
+    updateHud('Collected!');
+    playTone(660, 0.18, 'triangle', 0.1);
+    ionParticle.vx = 0;
+    ionParticle.vy = 0;
+  }
 }
 
 init();
